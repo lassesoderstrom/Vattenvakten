@@ -3,6 +3,8 @@ on:
   schedule:
     - cron: '3,8,13,18,23,28,33,38,43,48,53,58 * * * *'
   workflow_dispatch:
+  issues:
+    types: [edited]
 permissions:
   contents: read
   issues: write
@@ -11,6 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   watch:
+    if: github.event_name != 'issues' || (github.event.issue.number == 1 && github.actor == github.repository_owner)
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
