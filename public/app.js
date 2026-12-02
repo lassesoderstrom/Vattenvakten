@@ -12,10 +12,24 @@ const supportsPush = 'serviceWorker' in navigator && 'PushManager' in window && 
 const deployment = await fetch('./deployment.json', { cache: 'no-store' }).then(response =>
     response.ok ? response.json() : null).catch(() => null);
 const github = deployment ? await createGitHubClient(deployment) : null;
+const githubLoginKey = deployment ? 'vattenvakt-login:' + deployment.repository : null;
 let code = github ? null : localStorage.getItem(codeKey);
 if (github) {
     field('github-token-label').hidden = field('github-token').hidden = false;
+    field('remember-login-label').hidden = false;
     field('github-token').required = true;
+}
+
+function savedLogin() {
+    try { return JSON.parse(localStorage.getItem(githubLoginKey)); }
+    catch { return null; }
+}
+
+function saveLogin(credentials) {
+    try {
+        if (credentials) localStorage.setItem(githubLoginKey, JSON.stringify(credentials));
+        else localStorage.removeItem(githubLoginKey);
+    } catch { feedback('Det gick inte att ändra den sparade inloggningen på enheten.'); }
 }
 let period = 1;
 let state;
@@ -148,7 +162,8 @@ async function refresh(showError = true) {
     try { render(await api('watch')); }
     catch (error) {
         if (error.status === 401) {
-            localStorage.removeItem(codeKey);
+            if (github) saveLogin(null);
+            else localStorage.removeItem(codeKey);
             code = null;
             field('login').hidden = false;
             field('watch').hidden = field('refresh').hidden = true;
@@ -164,18 +179,25 @@ async function run(button, action) {
 }
 field('login').addEventListener('submit', event => {
     event.preventDefault();
-    code = field('key').value.trim();
+    const enteredCode = field('key').value.trim();
     run(event.submitter, async () => {
         const token = field('github-token').value.trim();
-        render(github ? await github.login(code, token) : await api('watch'));
-        if (!github) localStorage.setItem(codeKey, code);
-        else code = 'github-session';
+        if (github) {
+            render(await github.login(enteredCode, token));
+            code = 'github-session';
+            saveLogin(field('remember-login').checked ? { code: enteredCode, token } : null);
+        } else {
+            code = enteredCode;
+            render(await api('watch'));
+            localStorage.setItem(codeKey, code);
+        }
         field('github-token').value = '';
         field('key').value = '';
     });
 });
 field('logout').addEventListener('click', () => {
-    localStorage.removeItem(codeKey);
+    if (github) saveLogin(null);
+    else localStorage.removeItem(codeKey);
     location.reload();
 });
 field('refresh').addEventListener('click', () => run(field('refresh'), refresh));
@@ -221,6 +243,21 @@ if (supportsPush) registration.then(async sw => {
     currentSubscription = await sw?.pushManager.getSubscription();
     if (state) updatePushStatus();
 }).catch(() => {});
-if (code) refresh();
+if (github) {
+    const saved = savedLogin();
+    if (typeof saved?.code === 'string' && typeof saved.token === 'string') {
+        field('remember-login').checked = true;
+        const submit = field('login').querySelector('button');
+        run(submit, async () => {
+            try {
+                render(await github.login(saved.code, saved.token));
+                code = 'github-session';
+            } catch (error) {
+                if (error.status === 401) saveLogin(null);
+                throw error;
+            }
+        });
+    }
+} else if (code) refresh();
 setInterval(() => { if (code && !document.hidden) refresh(false); }, 60_000);
 document.addEventListener('visibilitychange', () => { if (code && !document.hidden) refresh(false); });
