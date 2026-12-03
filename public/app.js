@@ -119,10 +119,16 @@ function chart() {
     ]).filter(point => point[0] >= start && point[0] <= end);
     ctx.font = '12px system-ui';
     ctx.fillStyle = '#a7bcc9';
-    if (!data.length) { ctx.fillText('Inga mätvärden för perioden', 4, height / 2); return; }
+    if (!data.length) {
+        canvas.setAttribute('aria-label', 'Inga mätvärden för perioden');
+        ctx.fillText('Inga mätvärden för perioden', 4, height / 2);
+        return;
+    }
     const values = data.map(point => point[1]);
-    const low = Math.min(...values) - 25;
-    const high = Math.max(...values) + 25;
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const low = min - 25;
+    const high = max + 25;
     const right = width - 36;
     const bottom = height - 23;
     const x = t => (t - start) / (end - start) * right;
@@ -156,6 +162,14 @@ function chart() {
             ctx.fillStyle = '#6ae6d9'; ctx.fill();
         }
     }
+    const maxLabel = 'Max ' + format.format(max / 10) + ' cm';
+    const minLabel = 'Min ' + format.format(min / 10) + ' cm';
+    canvas.setAttribute('aria-label', 'Historik för vattenståndet. ' + maxLabel + '. ' + minLabel + '.');
+    ctx.font = '600 14px system-ui';
+    ctx.fillStyle = '#fff';
+    ctx.textBaseline = 'top';
+    ctx.fillText(maxLabel, 12, 17);
+    ctx.fillText(minLabel, 12, 35);
 }
 
 async function refresh(showError = true) {
